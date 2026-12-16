@@ -1,5 +1,5 @@
 // 离线缓存：没网时也能打开页面（内容先存在手机上，联网后再发）。改了页面就把 VERSION 加一。
-const VERSION = 'collect-v4';
+const VERSION = 'collect-v5';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });

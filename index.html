@@ -153,16 +153,13 @@ $('send').onclick = async () => {
   await flush(true);
 };
 
-// 发一条。webhook 不一定允许跨网站读回应：先按正常方式发 JSON；浏览器拦下来（TypeError）就换成不读回应的方式（no-cors）再发。
+// 发一条：只发一次，用 no-cors + text/plain。
+// Orca 的 webhook 会收下跨网站的请求，但回应里没有 CORS 头，页面读不到回应：
+// 以前先按 JSON 正常发、读不到回应就当失败再发一次，结果 Orca 收到两条（2026-12-16 修）。
+// no-cors 读不到回应，所以「发出去了」只代表请求送达网络；断网时 fetch 会报错，这条就留着下次再发。
+// Orca 照样能把 text/plain 的内容按 JSON 读出来（BOT 的 collect.py unpack 会解开）。
 async function post(it) {
   const body = JSON.stringify({ id: it.id, text: it.text, images: it.images, createdAt: it.createdAt, source: 'collect-h5' });
-  try {
-    const r = await fetch(hook(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-    if (!r.ok) throw Object.assign(new Error(`BOT 的网址回应 ${r.status}`), { http: true });
-    return;
-  } catch (e) {
-    if (e.http) throw e;
-  }
   await fetch(hook(), { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body });
 }
 
