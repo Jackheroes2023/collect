@@ -102,18 +102,28 @@ let images = [];   // 这次要发的截图（已压缩）：{ type, data, url }
 
 function status(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = 'status ' + cls; }
 
-// ───────── 截图：在手机上先压缩（最长边 1600，JPEG），每张大约 200~400KB ─────────
+// ───────── 截图：在手机上先压缩 ─────────
+// Orca 的 webhook 一次最多收 1MB 左右（实测 1000KB 能收、1471KB 被拒）：一条最多 3 张，每张压到 base64 280KB 以内，
+// 加上文字一条不超过 900KB。先用清楚的设置，太大再逐步缩小。
+const MAX_IMAGES = 3, IMG_BUDGET = 280 * 1024, MSG_BUDGET = 900 * 1024;
+const STEPS = [[1600, 0.78], [1600, 0.65], [1400, 0.6], [1280, 0.55], [1100, 0.5], [960, 0.45], [800, 0.4]];
 async function shrink(file) {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.78);
+  let url = '';
+  for (const [side, q] of STEPS) {
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    url = c.toDataURL('image/jpeg', q);
+    if (url.length - 23 <= IMG_BUDGET) break;
+  }
   return { type: 'image/jpeg', data: url.split(',')[1], url };
 }
 $('pick').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
-  for (const f of e.target.files) { try { images.push(await shrink(f)); } catch (err) { status('读不了这张图：' + err.message, 'err'); } }
+  const files = [...e.target.files];
+  if (images.length + files.length > MAX_IMAGES) status(`一条最多 ${MAX_IMAGES} 张截图，多的请分开发`, 'warn');
+  for (const f of files.slice(0, MAX_IMAGES - images.length)) { try { images.push(await shrink(f)); } catch (err) { status('读不了这张图：' + err.message, 'err'); } }
   e.target.value = ''; drawThumbs();
 };
 function drawThumbs() {
@@ -131,6 +141,8 @@ $('send').onclick = async () => {
   if (!text && !images.length) return status('先写点什么，或选一张截图', 'warn');
   if (!hook()) { openSetup(); return; }
   const it = { id: crypto.randomUUID(), text, images: images.map(({ type, data }) => ({ type, data })), createdAt: new Date().toISOString(), status: 'pending' };
+  const size = JSON.stringify(it).length;
+  if (size > MSG_BUDGET) return status(`太大了（${Math.round(size / 1024)}KB，上限约 900KB）：少放一张截图，或把文字分开发`, 'err');
   await DB.put(it);
   $('text').value = ''; images = []; drawThumbs();
   await flush(true);
