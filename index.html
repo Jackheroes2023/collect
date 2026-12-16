@@ -27,6 +27,7 @@ button.b { flex:1; min-width:96px; padding:12px 10px; border-radius:12px; border
 button.b:active { transform:scale(.98); }
 button.primary { background:var(--accent); border-color:var(--accent); color:#06121f; font-weight:600; }
 button:disabled { opacity:.5; }
+button.primary:disabled { opacity:1; background:var(--line); border-color:var(--line); color:var(--muted); font-weight:500; }
 .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .thumbs .t { position:relative; width:84px; height:84px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
 .thumbs img { width:100%; height:100%; object-fit:cover; }
@@ -126,12 +127,16 @@ $('file').onchange = async (e) => {
   for (const f of files.slice(0, MAX_IMAGES - images.length)) { try { images.push(await shrink(f)); } catch (err) { status('读不了这张图：' + err.message, 'err'); } }
   e.target.value = ''; drawThumbs();
 };
+// 没写字、也没选截图时，发送按钮变灰不能点
+const updateSend = () => { $('send').disabled = !$('text').value.trim() && !images.length; };
+$('text').addEventListener('input', updateSend);
 function drawThumbs() {
+  updateSend();
   $('thumbs').innerHTML = images.map((im, i) => `<div class="t"><img src="${im.url}"><button data-i="${i}">×</button></div>`).join('');
 }
 $('thumbs').onclick = (e) => { const b = e.target.closest('button[data-i]'); if (b) { images.splice(+b.dataset.i, 1); drawThumbs(); } };
 $('paste').onclick = async () => {
-  try { const t = await navigator.clipboard.readText(); if (t) { const a = $('text'); a.value = (a.value ? a.value + '\n' : '') + t; } }
+  try { const t = await navigator.clipboard.readText(); if (t) { const a = $('text'); a.value = (a.value ? a.value + '\n' : '') + t; updateSend(); } }
   catch { status('读不到剪贴板：长按输入框选「粘贴」', 'warn'); }
 };
 
@@ -216,6 +221,7 @@ addEventListener('online', () => flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if (!hook()) openSetup();
+updateSend();
 flush();
 </script>
 </body>
