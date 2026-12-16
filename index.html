@@ -67,7 +67,7 @@ dialog p { color:var(--muted); font-size:13px; margin:8px 0; }
 
 <dialog id="setup">
   <b>设置 BOT 的网址</b>
-  <p>在 Orca 里那条 webhook 自动化的卡片上点「Copy URL」，粘贴到这里。网址只存在这台手机上，不会写进页面。</p>
+  <p>最简单：在电脑上点 Orca 自动化卡片的「Copy URL」，运行 <b>hook-qr.ps1</b>，用手机相机扫屏幕上的二维码。也可以把网址粘贴到这里。网址只存在这台手机上，不会写进页面。</p>
   <input id="hook" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
   <div class="row"><button class="b" id="hookPaste">📋 粘贴</button><button class="b primary" id="hookSave">保存</button></div>
   <p id="hookInfo"></p>
@@ -193,6 +193,13 @@ $('hookSave').onclick = () => {
 };
 $('setup').addEventListener('click', e => { if (e.target === $('setup')) $('setup').close(); });
 
+// 电脑上 hook-qr.ps1 生成的二维码：网址是 …/collect/#hook=<webhook 网址>。
+// # 后面的部分浏览器不会发给服务器（GitHub 看不到）；存下来后马上从地址栏去掉
+if (location.hash.startsWith('#hook=')) {
+  const v = decodeURIComponent(location.hash.slice(6)).trim();
+  history.replaceState(null, '', location.pathname + location.search);
+  if (/^https:\/\/\S+$/.test(v)) { localStorage.setItem('collect.hook', v); setTimeout(() => status('已设置 BOT 的网址。把这个页面加到主屏幕：点「分享」→「添加到主屏幕」', 'ok'), 0); }
+}
 addEventListener('online', () => flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
