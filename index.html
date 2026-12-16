@@ -70,7 +70,7 @@ dialog p { color:var(--muted); font-size:13px; margin:8px 0; }
   <b>设置 BOT 的网址</b>
   <p>最简单：在电脑上点 Orca 自动化卡片的「Copy URL」，运行 <b>hook-qr.ps1</b>，用手机相机扫屏幕上的二维码。也可以把网址粘贴到这里。网址只存在这台手机上，不会写进页面。</p>
   <input id="hook" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <div class="row"><button class="b" id="hookPaste">📋 粘贴</button><button class="b primary" id="hookSave">保存</button></div>
+  <div class="row"><button class="b" id="hookPaste">📋 粘贴</button><button class="b" id="hookCopy">复制网址</button><button class="b primary" id="hookSave">保存</button></div>
   <p id="hookInfo"></p>
 </dialog>
 
@@ -199,6 +199,12 @@ $('retry').onclick = () => flush();
 function openSetup() { $('hook').value = hook(); $('hookInfo').textContent = hook() ? '已经设置过；改了就保存。' : '还没有设置。'; $('setup').showModal(); }
 $('gear').onclick = openSetup;
 $('hookPaste').onclick = async () => { try { $('hook').value = (await navigator.clipboard.readText()).trim(); } catch { } };
+// 建 iOS 快捷指令「发到收集」时要用同一个网址：从这里复制过去
+$('hookCopy').onclick = async () => {
+  if (!hook()) { $('hookInfo').textContent = '还没有设置网址'; return; }
+  try { await navigator.clipboard.writeText(hook()); $('hookInfo').textContent = '已复制。粘贴到快捷指令「获取 URL 内容」的网址里；别发给别人。'; }
+  catch { $('hookInfo').textContent = '复制失败：长按上面的输入框，全选后拷贝'; $('hook').value = hook(); }
+};
 $('hookSave').onclick = () => {
   const v = $('hook').value.trim();
   if (v && !/^https:\/\/\S+$/.test(v)) { $('hookInfo').textContent = '要以 https:// 开头'; return; }
