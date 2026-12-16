@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>收集</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="收集">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1115">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e9ef; --muted:#8a93a6; --accent:#5fa8f0; --ok:#22c55e; --warn:#f0a35f; --err:#ef6b6b; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, "PingFang SC", "Segoe UI", sans-serif; }
+main { max-width:560px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+h1 { font-size:22px; margin:4px 0 2px; display:flex; align-items:center; gap:8px; }
+h1 .gear { margin-left:auto; background:none; border:0; color:var(--muted); font-size:20px; padding:4px 8px; }
+.sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
+textarea { width:100%; min-height:120px; resize:vertical; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px; font:inherit; outline:none; }
+textarea:focus { border-color:var(--accent); }
+.row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+button.b { flex:1; min-width:96px; padding:12px 10px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; font-size:15px; }
+button.b:active { transform:scale(.98); }
+button.primary { background:var(--accent); border-color:var(--accent); color:#06121f; font-weight:600; }
+button:disabled { opacity:.5; }
+.thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.thumbs .t { position:relative; width:84px; height:84px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
+.thumbs img { width:100%; height:100%; object-fit:cover; }
+.thumbs .t button { position:absolute; top:2px; right:2px; width:24px; height:24px; border-radius:12px; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:14px; line-height:24px; padding:0; }
+.status { margin-top:12px; min-height:22px; font-size:14px; color:var(--muted); }
+.status.ok { color:var(--ok); } .status.err { color:var(--err); } .status.warn { color:var(--warn); }
+h2 { font-size:14px; color:var(--muted); font-weight:500; margin:22px 0 8px; display:flex; align-items:center; }
+h2 button { margin-left:auto; background:none; border:0; color:var(--accent); font-size:13px; }
+.list .it { display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+.list .it .tx { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.list .it .st { font-size:12px; white-space:nowrap; color:var(--muted); }
+.list .it .st.pending { color:var(--warn); } .list .it .st.sent { color:var(--ok); }
+.empty { color:var(--muted); font-size:13px; padding:6px 0; }
+dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; width:min(92vw, 480px); padding:16px; }
+dialog::backdrop { background:rgba(0,0,0,.6); }
+dialog input { width:100%; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:14px; }
+dialog p { color:var(--muted); font-size:13px; margin:8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📥 收集 <button class="gear" id="gear" title="设置">⚙︎</button></h1>
+  <div class="sub">截图、网址或一段文字 → 电脑上的 BOT 整理成课题</div>
+
+  <textarea id="text" placeholder="粘贴网址（YouTube、TikTok、文章……），或写几句话。抖音就发截图。"></textarea>
+  <div class="row">
+    <button class="b" id="paste">📋 粘贴</button>
+    <button class="b" id="pick">🖼 截图</button>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+  </div>
+  <div class="thumbs" id="thumbs"></div>
+  <div class="row"><button class="b primary" id="send">发送</button></div>
+  <div class="status" id="status"></div>
+
+  <h2>最近 <button id="retry">重新发送未发出的</button></h2>
+  <div class="list" id="list"></div>
+</main>
+
+<dialog id="setup">
+  <b>设置 BOT 的网址</b>
+  <p>在 Orca 里那条 webhook 自动化的卡片上点「Copy URL」，粘贴到这里。网址只存在这台手机上，不会写进页面。</p>
+  <input id="hook" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="row"><button class="b" id="hookPaste">📋 粘贴</button><button class="b primary" id="hookSave">保存</button></div>
+  <p id="hookInfo"></p>
+</dialog>
+
+<script>
+'use strict';
+// ───────── 本地存储：IndexedDB（截图可能好几 MB，localStorage 放不下）─────────
+// 每条 = { id, text, images:[{type,data(base64)}], createdAt, status:'pending'|'sent', sentAt?, error? }
+const DB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((ok, no) => {
+    const r = indexedDB.open('collect', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id' });
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, no) => {
+    const t = db.transaction('items', mode), s = t.objectStore('items'); const r = fn(s);
+    t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error);
+  }); };
+  return {
+    put: (it) => tx('readwrite', s => s.put(it)),
+    del: (id) => tx('readwrite', s => s.delete(id)),
+    all: () => tx('readonly', s => s.getAll()),
+  };
+})();
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hook = () => localStorage.getItem('collect.hook') || '';
+let images = [];   // 这次要发的截图（已压缩）：{ type, data, url }
+
+function status(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = 'status ' + cls; }
+
+// ───────── 截图：在手机上先压缩（最长边 1600，JPEG），每张大约 200~400KB ─────────
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.78);
+  return { type: 'image/jpeg', data: url.split(',')[1], url };
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = async (e) => {
+  for (const f of e.target.files) { try { images.push(await shrink(f)); } catch (err) { status('读不了这张图：' + err.message, 'err'); } }
+  e.target.value = ''; drawThumbs();
+};
+function drawThumbs() {
+  $('thumbs').innerHTML = images.map((im, i) => `<div class="t"><img src="${im.url}"><button data-i="${i}">×</button></div>`).join('');
+}
+$('thumbs').onclick = (e) => { const b = e.target.closest('button[data-i]'); if (b) { images.splice(+b.dataset.i, 1); drawThumbs(); } };
+$('paste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (t) { const a = $('text'); a.value = (a.value ? a.value + '\n' : '') + t; } }
+  catch { status('读不到剪贴板：长按输入框选「粘贴」', 'warn'); }
+};
+
+// ───────── 发送：先存进本地，再发；发不出去就留着，下次打开 / 联网时再发 ─────────
+$('send').onclick = async () => {
+  const text = $('text').value.trim();
+  if (!text && !images.length) return status('先写点什么，或选一张截图', 'warn');
+  if (!hook()) { openSetup(); return; }
+  const it = { id: crypto.randomUUID(), text, images: images.map(({ type, data }) => ({ type, data })), createdAt: new Date().toISOString(), status: 'pending' };
+  await DB.put(it);
+  $('text').value = ''; images = []; drawThumbs();
+  await flush(true);
+};
+
+// 发一条。webhook 不一定允许跨网站读回应：先按正常方式发 JSON；浏览器拦下来（TypeError）就换成不读回应的方式（no-cors）再发。
+async function post(it) {
+  const body = JSON.stringify({ id: it.id, text: it.text, images: it.images, createdAt: it.createdAt, source: 'collect-h5' });
+  try {
+    const r = await fetch(hook(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!r.ok) throw Object.assign(new Error(`BOT 的网址回应 ${r.status}`), { http: true });
+    return;
+  } catch (e) {
+    if (e.http) throw e;
+  }
+  await fetch(hook(), { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body });
+}
+
+let flushing = false;
+async function flush(fromSend) {
+  if (flushing || !hook()) return render();
+  flushing = true;
+  try {
+    const pend = (await DB.all()).filter(i => i.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    let ok = 0, fail = 0, lastErr = '';
+    for (const it of pend) {
+      try { await post(it); it.status = 'sent'; it.sentAt = new Date().toISOString(); delete it.error; it.images = it.images.map(() => ({ sent: true })); ok++; }
+      catch (e) { it.error = e.message; fail++; lastErr = e.message; }
+      await DB.put(it);
+    }
+    if (fail) status(`${fail} 条没发出去（${lastErr}），已存在手机上，联网后会自动再发`, 'warn');
+    else if (ok) status(`已发送 ${ok} 条，BOT 整理好会放进课题`, 'ok');
+    else if (fromSend) status('');
+  } finally { flushing = false; render(); }
+}
+
+async function render() {
+  const all = (await DB.all()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const old of all.filter(i => i.status === 'sent').slice(30)) await DB.del(old.id);   // 只留最近 30 条已发的
+  const show = all.filter(i => i.status === 'pending').concat(all.filter(i => i.status === 'sent').slice(0, 30));
+  $('list').innerHTML = show.length ? show.map(i => {
+    const what = (i.text || '').split('\n')[0] || '(截图)';
+    const pics = i.images.length ? ` 🖼${i.images.length}` : '';
+    const t = new Date(i.createdAt); const when = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    return `<div class="it"><div class="tx">${esc(what)}${pics}</div><div class="st ${i.status}">${i.status === 'sent' ? '已发 ' : '待发 '}${when}</div></div>`;
+  }).join('') : '<div class="empty">还没有发过</div>';
+  $('retry').hidden = !all.some(i => i.status === 'pending');
+}
+$('retry').onclick = () => flush();
+
+// ───────── 设置 ─────────
+function openSetup() { $('hook').value = hook(); $('hookInfo').textContent = hook() ? '已经设置过；改了就保存。' : '还没有设置。'; $('setup').showModal(); }
+$('gear').onclick = openSetup;
+$('hookPaste').onclick = async () => { try { $('hook').value = (await navigator.clipboard.readText()).trim(); } catch { } };
+$('hookSave').onclick = () => {
+  const v = $('hook').value.trim();
+  if (v && !/^https:\/\/\S+$/.test(v)) { $('hookInfo').textContent = '要以 https:// 开头'; return; }
+  if (v) localStorage.setItem('collect.hook', v); else localStorage.removeItem('collect.hook');
+  $('setup').close(); flush();
+};
+$('setup').addEventListener('click', e => { if (e.target === $('setup')) $('setup').close(); });
+
+addEventListener('online', () => flush());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (!hook()) openSetup();
+flush();
+</script>
+</body>
+</html>
